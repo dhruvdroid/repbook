@@ -1,0 +1,26 @@
+name: Repbook iPhone build
+on:
+  push:
+    branches: [build/iphone-20261222]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --release --no-codesign --no-pub
+      - run: ditto -c -k --keepParent build/ios/iphoneos/Runner.app Repbook-iPhone-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Repbook-iPhone-unsigned
+          path: Repbook-iPhone-unsigned.zip
+          if-no-files-found: error
+          retention-days: 7
