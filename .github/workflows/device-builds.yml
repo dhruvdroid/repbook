@@ -1,0 +1,73 @@
+name: Repbook device builds
+on:
+  push:
+    branches: [build/mobile-install-20261222]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --debug --no-pub
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Repbook-Android
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          script: |
+            adb install build/app/outputs/flutter-apk/app-debug.apk
+            adb shell am start -W -n dev.dhruvdroid.repbook/.MainActivity
+            adb shell pm path dev.dhruvdroid.repbook
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --debug --simulator --no-pub
+      - run: ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app Repbook-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Repbook-Simulator
+          path: Repbook-Simulator.zip
+          retention-days: 7
+      - name: Install and launch on iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$UDID" dev.dhruvdroid.repbook
+      - if: always()
+        run: flutter build ios --release --no-codesign --no-pub
+      - if: always()
+        run: ditto -c -k --keepParent build/ios/iphoneos/Runner.app Repbook-iPhone-unsigned.zip
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Repbook-iPhone-unsigned
+          path: Repbook-iPhone-unsigned.zip
+          if-no-files-found: error
+          retention-days: 7
